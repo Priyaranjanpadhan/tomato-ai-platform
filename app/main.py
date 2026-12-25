@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
@@ -203,6 +204,7 @@ async def chat_completions(
         if cached_response is not None:
             completion = _cached_completion(cached_response)
             response.headers["X-Tomato-Cache"] = "HIT"
+            cache_latency_ms = _elapsed_ms(started_at)
             await _push_success_trace(
                 team_id=str(team["id"]),
                 completion=completion,
@@ -215,11 +217,14 @@ async def chat_completions(
                 pii_redacted=pii_redacted,
                 cache_hit=True,
                 redacted_prompt=redacted_prompt,
-                latency_ms=_elapsed_ms(started_at),
+                latency_ms=cache_latency_ms,
+                gateway_overhead_ms=cache_latency_ms,
             )
             return completion
 
     gateway_router: GatewayRouter = http_request.app.state.gateway_router
+    provider_elapsed_ms = 0.0
+    provider_call_started_at = time.perf_counter()
     (
         routed_response,
         provider_used,
@@ -229,6 +234,7 @@ async def chat_completions(
         policy=selected_policy,
         chaos_header=chaos_header,
     )
+    provider_elapsed_ms += (time.perf_counter() - provider_call_started_at) * 1000
     response_format = (
         safe_request.response_format.model_dump(exclude_none=True)
         if safe_request.response_format is not None
@@ -240,12 +246,16 @@ async def chat_completions(
         chunks = routed_response
         stream_completion: ChatCompletionResponse | None = None
         stream_cost_override: float | None = None
+        stream_buffered = False
 
         if response_format is not None and response_format.get("type") in {
             "json_object",
             "json_schema",
         }:
+            buffering_started_at = time.perf_counter()
             buffered_chunks = [chunk async for chunk in chunks]
+            provider_elapsed_ms += (time.perf_counter() - buffering_started_at) * 1000
+            stream_buffered = True
             initial_prompt_tokens, initial_completion_tokens = _stream_usage(
                 buffered_chunks
             )
@@ -266,6 +276,7 @@ async def chat_completions(
                     stream=False,
                 )
                 pii_redacted = pii_redacted or response_pii_redacted
+                repair_started_at = time.perf_counter()
                 (
                     repaired_response,
                     repair_provider,
@@ -275,6 +286,7 @@ async def chat_completions(
                     policy=selected_policy,
                     chaos_header=chaos_header,
                 )
+                provider_elapsed_ms += (time.perf_counter() - repair_started_at) * 1000
                 if not isinstance(repaired_response, ChatCompletionResponse):
                     raise TypeError("JSON repair route returned a stream.")
                 repaired_valid, repair_error = _validate_completion(
@@ -322,6 +334,23 @@ async def chat_completions(
             else:
                 chunks = _iter_chunks(buffered_chunks)
 
+        async def measure_provider_stream(
+            source: AsyncIterator[dict[str, Any]],
+        ) -> AsyncIterator[dict[str, Any]]:
+            nonlocal provider_elapsed_ms
+            iterator = source.__aiter__()
+            while True:
+                chunk_started_at = time.perf_counter()
+                try:
+                    chunk = await anext(iterator)
+                except StopAsyncIteration:
+                    return
+                provider_elapsed_ms += (time.perf_counter() - chunk_started_at) * 1000
+                yield chunk
+
+        if not stream_buffered:
+            chunks = measure_provider_stream(chunks)
+
         async def finalize_stream(
             prompt_tokens: int,
             completion_tokens: int,
@@ -337,6 +366,7 @@ async def chat_completions(
                 cost_inr,
                 prompt_tokens + completion_tokens,
             )
+            latency_ms = _elapsed_ms(started_at)
             await _push_success_trace(
                 team_id=str(team["id"]),
                 completion=stream_completion,
@@ -349,7 +379,11 @@ async def chat_completions(
                 pii_redacted=pii_redacted,
                 cache_hit=False,
                 redacted_prompt=redacted_prompt,
-                latency_ms=_elapsed_ms(started_at),
+                latency_ms=latency_ms,
+                gateway_overhead_ms=_gateway_overhead_ms(
+                    started_at,
+                    provider_elapsed_ms,
+                ),
             )
 
         headers = {
@@ -390,6 +424,7 @@ async def chat_completions(
             validation_error,
         )
         pii_redacted = pii_redacted or response_pii_redacted
+        repair_started_at = time.perf_counter()
         (
             repaired_response,
             repair_provider,
@@ -399,6 +434,7 @@ async def chat_completions(
             policy=selected_policy,
             chaos_header=chaos_header,
         )
+        provider_elapsed_ms += (time.perf_counter() - repair_started_at) * 1000
         if not isinstance(repaired_response, ChatCompletionResponse):
             raise TypeError("JSON repair route returned a stream.")
         repaired_valid, repair_error = _validate_completion(
@@ -451,6 +487,7 @@ async def chat_completions(
         total_cost_inr,
         total_prompt_tokens + total_completion_tokens,
     )
+    latency_ms = _elapsed_ms(started_at)
     await _push_success_trace(
         team_id=str(team["id"]),
         completion=completion,
@@ -463,7 +500,8 @@ async def chat_completions(
         pii_redacted=pii_redacted,
         cache_hit=False,
         redacted_prompt=redacted_prompt,
-        latency_ms=_elapsed_ms(started_at),
+        latency_ms=latency_ms,
+        gateway_overhead_ms=_gateway_overhead_ms(started_at, provider_elapsed_ms),
     )
     response.headers["X-Tomato-Cache"] = "MISS" if cacheable else "BYPASS"
     response.headers["X-Tomato-Provider"] = provider_used
@@ -590,6 +628,17 @@ def _elapsed_ms(started_at: float) -> int:
     return int((time.perf_counter() - started_at) * 1000)
 
 
+def _gateway_overhead_ms(started_at: float, provider_elapsed_ms: float) -> int:
+    total_elapsed_ms = (time.perf_counter() - started_at) * 1000
+    return max(
+        0,
+        min(
+            int(total_elapsed_ms),
+            math.ceil(total_elapsed_ms - provider_elapsed_ms),
+        ),
+    )
+
+
 async def _push_success_trace(
     *,
     team_id: str,
@@ -604,6 +653,7 @@ async def _push_success_trace(
     cache_hit: bool,
     redacted_prompt: str,
     latency_ms: int,
+    gateway_overhead_ms: int,
 ) -> None:
     await push_trace_event(
         "tomato:traces",
@@ -615,7 +665,7 @@ async def _push_success_trace(
             "policy": policy,
             "status_code": 200,
             "latency_ms": latency_ms,
-            "gateway_overhead_ms": 0,
+            "gateway_overhead_ms": gateway_overhead_ms,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "cost_inr": cost_inr,

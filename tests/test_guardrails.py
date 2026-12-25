@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -232,6 +233,36 @@ async def test_chat_redacts_pii_before_provider_and_trace(
     assert "[REDACTED_PAN]" in provider_content
     assert all(raw_value not in str(trace_events[0]) for raw_value in raw_pii.split())
     assert trace_events[0]["pii_redacted"] == "true"
+
+
+@pytest.mark.asyncio
+async def test_trace_gateway_overhead_excludes_provider_wait(
+    guardrail_gateway: GuardrailGatewayFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, provider, _pool, trace_events, api_keys = guardrail_gateway
+    provider_complete = provider.complete
+
+    async def slow_provider(request: Any) -> ChatCompletionResponse:
+        await asyncio.sleep(0.05)
+        return await provider_complete(request)
+
+    monkeypatch.setattr(provider, "complete", slow_provider)
+    response = await client.post(
+        "/v1/chat/completions",
+        headers=_auth(api_keys),
+        json={
+            "model": "auto",
+            "messages": [{"role": "user", "content": "Measure gateway overhead."}],
+        },
+    )
+
+    assert response.status_code == 200
+    trace = trace_events[0]
+    gateway_overhead_ms = int(trace["gateway_overhead_ms"])
+    latency_ms = int(trace["latency_ms"])
+    assert gateway_overhead_ms > 0
+    assert gateway_overhead_ms < latency_ms
 
 
 @pytest.mark.asyncio
