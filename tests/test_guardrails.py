@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -12,6 +13,7 @@ import pytest_asyncio
 from fastapi import HTTPException
 
 from app import main
+from app.gateway.cache import semantic_cache_key
 from app.gateway.guardrails import (
     check_blocked_topics,
     redact_messages,
@@ -235,6 +237,36 @@ async def test_chat_redacts_pii_before_provider_and_trace(
 
 
 @pytest.mark.asyncio
+async def test_trace_gateway_overhead_excludes_provider_wait(
+    guardrail_gateway: GuardrailGatewayFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, provider, _pool, trace_events, api_keys = guardrail_gateway
+    provider_complete = provider.complete
+
+    async def slow_provider(request: Any) -> ChatCompletionResponse:
+        await asyncio.sleep(0.05)
+        return await provider_complete(request)
+
+    monkeypatch.setattr(provider, "complete", slow_provider)
+    response = await client.post(
+        "/v1/chat/completions",
+        headers=_auth(api_keys),
+        json={
+            "model": "auto",
+            "messages": [{"role": "user", "content": "Measure gateway overhead."}],
+        },
+    )
+
+    assert response.status_code == 200
+    trace = trace_events[0]
+    gateway_overhead_ms = int(trace["gateway_overhead_ms"])
+    latency_ms = int(trace["latency_ms"])
+    assert gateway_overhead_ms > 0
+    assert gateway_overhead_ms < latency_ms
+
+
+@pytest.mark.asyncio
 async def test_blocked_topic_returns_400_before_provider_call(
     guardrail_gateway: GuardrailGatewayFixture,
 ) -> None:
@@ -320,7 +352,7 @@ async def test_semantic_cache_isolated_between_teams(
     pool.cache_entries.append(
         {
             "team_id": team_a["id"],
-            "model_or_policy": "auto",
+            "model_or_policy": semantic_cache_key("auto", main.settings),
             "response_json": cached_response.model_dump_json(),
             "similarity": 1.0,
         }

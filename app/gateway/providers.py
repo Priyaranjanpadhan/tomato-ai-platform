@@ -1,7 +1,9 @@
 import json
+import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
+from uuid import uuid4
 
 import httpx
 from pydantic import SecretStr, ValidationError
@@ -11,14 +13,36 @@ from app.config import (
     GROQ_PRICING_INR_PER_1M_TOKENS,
     settings,
 )
-from app.schemas import ChatCompletionRequest, ChatCompletionResponse
+from app.schemas import (
+    ChatCompletionChoice,
+    ChatCompletionRequest,
+    ChatCompletionResponse,
+    ChatCompletionResponseMessage,
+    ChatCompletionUsage,
+)
 
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 )
-GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
+GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-20b"
+LOCAL_BENCHMARK_PROVIDER_NAME = "local-mock"
+
+
+class ChatProvider(Protocol):
+    provider: str
+    model: str
+
+    async def complete(
+        self, request: ChatCompletionRequest
+    ) -> ChatCompletionResponse: ...
+
+    def stream(
+        self, request: ChatCompletionRequest
+    ) -> AsyncIterator[dict[str, Any]]: ...
+
+    async def aclose(self) -> None: ...
 
 
 class ProviderError(Exception):
@@ -306,3 +330,72 @@ class GeminiProvider(BaseProvider):
     ) -> AsyncIterator[dict[str, Any]]:
         async for chunk in self._stream_chunks(request):
             yield chunk
+
+
+class LocalBenchmarkProvider:
+    provider = LOCAL_BENCHMARK_PROVIDER_NAME
+    model = LOCAL_BENCHMARK_PROVIDER_NAME
+
+    @staticmethod
+    def _usage(request: ChatCompletionRequest) -> ChatCompletionUsage:
+        content_length = sum(
+            len(message.content)
+            for message in request.messages
+            if isinstance(message.content, str)
+        )
+        prompt_tokens = max(1, (content_length + 3) // 4)
+        completion_tokens = 3
+        return ChatCompletionUsage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+        )
+
+    async def complete(self, request: ChatCompletionRequest) -> ChatCompletionResponse:
+        usage = self._usage(request)
+        return ChatCompletionResponse(
+            id=f"chatcmpl-{uuid4().hex}",
+            created=int(time.time()),
+            model=self.model,
+            choices=[
+                ChatCompletionChoice(
+                    index=0,
+                    message=ChatCompletionResponseMessage(
+                        content="Local benchmark response."
+                    ),
+                    finish_reason="stop",
+                )
+            ],
+            usage=usage,
+        )
+
+    async def stream(
+        self, request: ChatCompletionRequest
+    ) -> AsyncIterator[dict[str, Any]]:
+        response_id = f"chatcmpl-{uuid4().hex}"
+        created = int(time.time())
+        for content in ("Local ", "benchmark ", "response."):
+            yield {
+                "id": response_id,
+                "object": "chat.completion.chunk",
+                "created": created,
+                "model": self.model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"content": content},
+                        "finish_reason": None,
+                    }
+                ],
+            }
+        yield {
+            "id": response_id,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": self.model,
+            "choices": [],
+            "usage": self._usage(request).model_dump(mode="json"),
+        }
+
+    async def aclose(self) -> None:
+        return None

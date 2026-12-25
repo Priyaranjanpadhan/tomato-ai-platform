@@ -36,6 +36,9 @@ services:
     container_name: tomato-gateway
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
     env_file: .env
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-tomato}:${POSTGRES_PASSWORD:-tomato_pass}@postgres:5432/${POSTGRES_DB:-tomato_ai}"
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
     depends_on:
@@ -50,6 +53,9 @@ services:
     container_name: tomato-worker
     command: python -m app.worker
     env_file: .env
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-tomato}:${POSTGRES_PASSWORD:-tomato_pass}@postgres:5432/${POSTGRES_DB:-tomato_ai}"
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +66,8 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: tomato-caddy
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:-:80}
     ports:
       - "80:80"
       - "443:443"

@@ -12,9 +12,11 @@ from app.config import Settings
 from app.gateway import cache
 from app.gateway.cache import (
     EMBEDDING_DIMENSIONS,
+    GEMINI_EMBEDDING_MODEL,
     get_embedding,
     is_cacheable,
     lookup_semantic_cache,
+    semantic_cache_key,
     store_semantic_cache,
 )
 from app.schemas import ChatCompletionRequest
@@ -73,7 +75,7 @@ async def test_get_embedding_uses_gemini_endpoint(
             assert self.timeout == 30.0
             assert url == cache.GEMINI_EMBEDDING_ENDPOINT
             assert headers == {"x-goog-api-key": "test-key"}
-            assert json["model"] == "models/text-embedding-004"
+            assert json["model"] == f"models/{GEMINI_EMBEDDING_MODEL}"
             assert json["content"] == {"parts": [{"text": "hello"}]}
             assert json["outputDimensionality"] == EMBEDDING_DIMENSIONS
             return FakeResponse()
@@ -82,6 +84,17 @@ async def test_get_embedding_uses_gemini_endpoint(
     settings = Settings(GEMINI_API_KEY=SecretStr("test-key"))
 
     assert await get_embedding("hello", settings) == embedding_values
+
+
+def test_semantic_cache_key_separates_embedding_backends() -> None:
+    gemini_settings = Settings(GEMINI_API_KEY=SecretStr("test-key"))
+    fallback_settings = Settings(GEMINI_API_KEY=None)
+
+    gemini_key = semantic_cache_key("auto", gemini_settings)
+    fallback_key = semantic_cache_key("auto", fallback_settings)
+
+    assert gemini_key == f"auto:embedding={GEMINI_EMBEDDING_MODEL}"
+    assert fallback_key == "auto:embedding=sha256-fallback-v1"
 
 
 @pytest.mark.asyncio
