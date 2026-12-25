@@ -3,19 +3,27 @@ import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+import asyncpg
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from app.agent.graph import run_refund_agent
+from app.agent.llm import get_gateway_client
+from app.agent.state import RefundAgentRequest, RefundAgentResponse
 from app.config import settings
 from app.control.eval_hooks import router as eval_router
+from app.control.prompts import router as prompts_router
 from app.control.teams import (
     authenticate_api_key,
     check_rpm_limit,
     check_team_budget,
     record_team_usage,
 )
+from app.control.traces import router as traces_router
 from app.db import close_db_pool, get_db_pool, init_db_pool
 from app.gateway.cache import (
     get_embedding,
@@ -79,6 +87,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(lifespan=lifespan)
 app.state.gateway_router = _build_gateway_router()
 app.include_router(eval_router)
+app.include_router(prompts_router)
+app.include_router(traces_router)
+FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 
 
 @app.exception_handler(ProviderError)
@@ -107,6 +118,33 @@ async def health() -> dict[str, str]:
     await get_db_pool().fetchval("SELECT 1")
     await get_redis().ping()
     return {"status": "ok"}
+
+
+@app.get("/", include_in_schema=False)
+async def admin_dashboard() -> FileResponse:
+    return FileResponse(FRONTEND_INDEX)
+
+
+@app.post("/api/agent/refund", response_model=RefundAgentResponse)
+async def refund_resolution(
+    request: RefundAgentRequest,
+    pool: Annotated[asyncpg.Pool, Depends(get_db_pool)],
+    gateway_client: Annotated[httpx.AsyncClient, Depends(get_gateway_client)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> RefundAgentResponse:
+    if authorization is None:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "invalid_api_key"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return await run_refund_agent(
+        customer_message=request.customer_message,
+        authorization=authorization,
+        pool=pool,
+        gateway_client=gateway_client,
+        gateway_base_url=settings.GATEWAY_BASE_URL,
+    )
 
 
 @app.post("/v1/chat/completions", response_model=ChatCompletionResponse)
