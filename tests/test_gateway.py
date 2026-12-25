@@ -9,6 +9,11 @@ import pytest
 import pytest_asyncio
 
 from app import main
+from app.config import Settings
+from app.gateway.providers import (
+    LOCAL_BENCHMARK_PROVIDER_NAME,
+    LocalBenchmarkProvider,
+)
 from app.gateway.router import GatewayRouter
 from app.schemas import (
     ChatCompletionChoice,
@@ -24,6 +29,13 @@ GatewayClientFixture = tuple[
     dict[str, FakeProvider],
     FakeRedis,
 ]
+
+
+def test_load_test_mock_provider_is_disabled_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LOAD_TEST_MOCK_PROVIDER", raising=False)
+    assert Settings(_env_file=None).LOAD_TEST_MOCK_PROVIDER is False
 
 
 def _completion(
@@ -194,6 +206,73 @@ async def test_streaming_response_is_sse(
 
 
 @pytest.mark.asyncio
+async def test_load_test_mock_provider_requires_explicit_opt_in(
+    gateway_client: GatewayClientFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, providers, _ = gateway_client
+    monkeypatch.setattr(main.settings, "LOAD_TEST_MOCK_PROVIDER", False)
+
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "auto",
+            "messages": [{"role": "user", "content": "benchmark"}],
+            "stream": True,
+        },
+        headers={"X-Tomato-Load-Test-Mock": "true"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == {"error": "load_test_mock_provider_disabled"}
+    assert providers["groq"].stream_calls == 0
+    assert providers["gemini"].stream_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_load_test_mock_stream_bypasses_external_providers(
+    gateway_client: GatewayClientFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, providers, _ = gateway_client
+    monkeypatch.setattr(main.settings, "LOAD_TEST_MOCK_PROVIDER", True)
+    mock_provider = LocalBenchmarkProvider()
+    router: GatewayRouter = main.app.state.gateway_router
+    router.providers[LOCAL_BENCHMARK_PROVIDER_NAME] = mock_provider
+
+    try:
+        response = await client.post(
+            "/v1/chat/completions",
+            json={
+                "model": "auto",
+                "messages": [{"role": "user", "content": "benchmark"}],
+                "stream": True,
+            },
+            headers={"X-Tomato-Load-Test-Mock": "true"},
+        )
+    finally:
+        await mock_provider.aclose()
+
+    assert response.status_code == 200
+    assert response.headers["x-tomato-provider"] == LOCAL_BENCHMARK_PROVIDER_NAME
+    assert response.headers["x-tomato-fallback"] == "false"
+    chunks = [
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: {")
+    ]
+    streamed_content = "".join(
+        choice["delta"].get("content", "")
+        for chunk in chunks
+        for choice in chunk.get("choices", [])
+    )
+    assert streamed_content == "Local benchmark response."
+    assert "data: [DONE]" in response.text
+    assert providers["groq"].stream_calls == 0
+    assert providers["gemini"].stream_calls == 0
+
+
+@pytest.mark.asyncio
 async def test_tool_calls_are_passed_through(
     gateway_client: GatewayClientFixture,
 ) -> None:
@@ -231,5 +310,5 @@ async def test_chaos_failure_falls_back_to_gemini(
     assert response.headers["x-tomato-fallback"] == "true"
     assert providers["groq"].complete_calls == 0
     assert providers["gemini"].complete_calls == 1
-    assert providers["gemini"].request_models == ["gemini-3.8-flash"]
+    assert providers["gemini"].request_models == ["gemini-3.5-flash-lite"]
     assert fake_redis.values["cb:fail:groq"] == 2

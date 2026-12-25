@@ -13,9 +13,10 @@ from app.config import Settings
 from app.schemas import ChatCompletionRequest
 
 EMBEDDING_DIMENSIONS = 768
+GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
 GEMINI_EMBEDDING_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
-    "text-embedding-004:embedContent"
+    f"{GEMINI_EMBEDDING_MODEL}:embedContent"
 )
 
 
@@ -34,12 +35,8 @@ def _fallback_embedding(text: str) -> list[float]:
 
 
 async def get_embedding(text: str, settings: Settings) -> list[float]:
-    api_key = settings.GEMINI_API_KEY
+    api_key = _gemini_api_key(settings)
     if api_key is None:
-        return _fallback_embedding(text)
-    if isinstance(api_key, SecretStr):
-        api_key = api_key.get_secret_value()
-    if not api_key:
         return _fallback_embedding(text)
 
     async with httpx.AsyncClient(timeout=30.0) as client:
@@ -47,7 +44,7 @@ async def get_embedding(text: str, settings: Settings) -> list[float]:
             GEMINI_EMBEDDING_ENDPOINT,
             headers={"x-goog-api-key": api_key},
             json={
-                "model": "models/text-embedding-004",
+                "model": f"models/{GEMINI_EMBEDDING_MODEL}",
                 "content": {"parts": [{"text": text}]},
                 "outputDimensionality": EMBEDDING_DIMENSIONS,
             },
@@ -73,6 +70,24 @@ async def get_embedding(text: str, settings: Settings) -> list[float]:
     ):
         raise RuntimeError("Gemini returned non-numeric embedding values.")
     return [float(value) for value in values]
+
+
+def semantic_cache_key(model_or_policy: str, settings: Settings) -> str:
+    embedding_backend = (
+        GEMINI_EMBEDDING_MODEL
+        if _gemini_api_key(settings) is not None
+        else "sha256-fallback-v1"
+    )
+    return f"{model_or_policy}:embedding={embedding_backend}"
+
+
+def _gemini_api_key(settings: Settings) -> str | None:
+    api_key = settings.GEMINI_API_KEY
+    if isinstance(api_key, SecretStr):
+        api_key = api_key.get_secret_value()
+    if api_key is None or not api_key.strip():
+        return None
+    return api_key
 
 
 def _pgvector_literal(embedding: Sequence[float]) -> str:

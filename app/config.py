@@ -5,9 +5,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 USD_TO_INR: Final[float] = 86.0
 GEMINI_PRICING_INR_PER_1M_TOKENS: Final[dict[str, dict[str, float]]] = {
-    "gemini-3.8-flash": {
-        "input": 0.75 * USD_TO_INR,
-        "output": 3.75 * USD_TO_INR,
+    "gemini-3.5-flash-lite": {
+        "input": 0.30 * USD_TO_INR,
+        "output": 2.50 * USD_TO_INR,
     },
 }
 GROQ_PRICING_INR_PER_1M_TOKENS: Final[dict[str, dict[str, float]]] = {
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: SecretStr | None = None
     GATEWAY_BASE_URL: str = "http://localhost:8000"
     ENABLE_EVAL_HOOKS: bool = False
+    LOAD_TEST_MOCK_PROVIDER: bool = False
 
 
 settings = Settings()

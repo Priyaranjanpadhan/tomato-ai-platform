@@ -30,6 +30,7 @@ from app.gateway.cache import (
     get_embedding,
     is_cacheable,
     lookup_semantic_cache,
+    semantic_cache_key,
     store_semantic_cache,
 )
 from app.gateway.guardrails import (
@@ -39,10 +40,12 @@ from app.gateway.guardrails import (
     validate_json_response,
 )
 from app.gateway.providers import (
+    LOCAL_BENCHMARK_PROVIDER_NAME,
     PROVIDER_CATALOG,
-    BaseProvider,
+    ChatProvider,
     GeminiProvider,
     GroqProvider,
+    LocalBenchmarkProvider,
     ProviderError,
 )
 from app.gateway.router import GatewayRouter, RoutingPolicy
@@ -56,11 +59,13 @@ from app.schemas import (
 
 
 def _build_gateway_router() -> GatewayRouter:
-    providers: dict[str, BaseProvider] = {}
+    providers: dict[str, ChatProvider] = {}
     if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.get_secret_value().strip():
         providers["gemini"] = GeminiProvider()
     if settings.GROQ_API_KEY and settings.GROQ_API_KEY.get_secret_value().strip():
         providers["groq"] = GroqProvider()
+    if settings.LOAD_TEST_MOCK_PROVIDER:
+        providers[LOCAL_BENCHMARK_PROVIDER_NAME] = LocalBenchmarkProvider()
     return GatewayRouter(providers)
 
 
@@ -156,10 +161,34 @@ async def chat_completions(
     authorization: Annotated[str | None, Header()] = None,
     chaos_header: Annotated[str | None, Header(alias="X-Tomato-Chaos")] = None,
     policy: Annotated[RoutingPolicy, Header(alias="X-Tomato-Policy")] = "auto",
+    load_test_mock_header: Annotated[
+        str | None, Header(alias="X-Tomato-Load-Test-Mock")
+    ] = None,
 ) -> ChatCompletionResponse | StreamingResponse:
     started_at = time.perf_counter()
     pool = get_db_pool()
     team = await authenticate_api_key(authorization, pool)
+    use_local_benchmark_provider = load_test_mock_header is not None
+    if use_local_benchmark_provider:
+        if not settings.LOAD_TEST_MOCK_PROVIDER:
+            raise HTTPException(
+                status_code=403,
+                detail={"error": "load_test_mock_provider_disabled"},
+            )
+        if load_test_mock_header.strip().lower() != "true":
+            raise HTTPException(
+                status_code=400,
+                detail={"error": "invalid_load_test_mock_header"},
+            )
+        if (
+            not chat_request.stream
+            or chat_request.tools
+            or chat_request.response_format is not None
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail={"error": "load_test_mock_requires_plain_stream"},
+            )
     redis = get_redis()
     await check_rpm_limit(redis, team["api_key_hash"], int(team["rpm_limit"]))
     check_team_budget(team)
@@ -191,13 +220,14 @@ async def chat_completions(
     )
     cacheable = is_cacheable(safe_request)
     cache_embedding: list[float] | None = None
+    cache_key = semantic_cache_key(model_or_policy, settings)
     if cacheable:
         response.headers["X-Tomato-Cache"] = "MISS"
         cache_embedding = await get_embedding(redacted_prompt, settings)
         cached_response = await lookup_semantic_cache(
             pool,
             team["id"],
-            model_or_policy,
+            cache_key,
             cache_embedding,
             float(team["cache_similarity_threshold"]),
         )
@@ -233,6 +263,7 @@ async def chat_completions(
         safe_request,
         policy=selected_policy,
         chaos_header=chaos_header,
+        use_local_benchmark_provider=use_local_benchmark_provider,
     )
     provider_elapsed_ms += (time.perf_counter() - provider_call_started_at) * 1000
     response_format = (
@@ -475,7 +506,7 @@ async def chat_completions(
         await store_semantic_cache(
             pool,
             team["id"],
-            model_or_policy,
+            cache_key,
             redacted_prompt,
             cache_embedding,
             completion.model_dump(mode="json"),
@@ -550,6 +581,8 @@ def _make_repair_request(
 
 
 def _estimate_cost(provider: str, prompt_tokens: int, completion_tokens: int) -> float:
+    if provider == LOCAL_BENCHMARK_PROVIDER_NAME:
+        return 0.0
     pricing = PROVIDER_CATALOG[provider]
     return (
         prompt_tokens * pricing["input_cost_inr_per_1m_tokens"]

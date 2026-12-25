@@ -3,8 +3,9 @@ from collections.abc import AsyncIterator, Mapping
 from typing import Any, Literal, Protocol
 
 from app.gateway.providers import (
+    LOCAL_BENCHMARK_PROVIDER_NAME,
     PROVIDER_CATALOG,
-    BaseProvider,
+    ChatProvider,
     ProviderCatalogEntry,
     ProviderError,
 )
@@ -75,7 +76,7 @@ def get_provider_candidates(policy: RoutingPolicy) -> list[str]:
 class GatewayRouter:
     def __init__(
         self,
-        providers: Mapping[str, BaseProvider],
+        providers: Mapping[str, ChatProvider],
         redis_client: RedisCircuitClient | None = None,
     ) -> None:
         self.providers = dict(providers)
@@ -183,10 +184,25 @@ class GatewayRouter:
         request: ChatCompletionRequest,
         policy: RoutingPolicy = "auto",
         chaos_header: str | None = None,
+        use_local_benchmark_provider: bool = False,
     ) -> (
         tuple[ChatCompletionResponse, str, bool]
         | tuple[AsyncIterator[dict[str, Any]], str, bool]
     ):
+        if use_local_benchmark_provider:
+            provider = self.providers.get(LOCAL_BENCHMARK_PROVIDER_NAME)
+            if provider is None:
+                raise ProviderError(
+                    provider=LOCAL_BENCHMARK_PROVIDER_NAME,
+                    status_code=503,
+                    message="The local benchmark provider is not configured.",
+                    retryable=False,
+                )
+            provider_request = request.model_copy(update={"model": provider.model})
+            if request.stream:
+                return provider.stream(provider_request), provider.provider, False
+            return await provider.complete(provider_request), provider.provider, False
+
         if request.stream:
             return await self.stream(request, policy, chaos_header)
         return await self.complete(request, policy, chaos_header)

@@ -42,13 +42,18 @@ async def _api_json(
     **kwargs: Any,
 ) -> Any:
     response = await client.request(method, path, **kwargs)
-    if response.is_error:
-        try:
-            detail = response.json()
-        except ValueError:
-            detail = response.text[:300]
-        raise RuntimeError(f"{method} {path} failed ({response.status_code}): {detail}")
+    _raise_for_api_error(response, method, path)
     return _response_json(response)
+
+
+def _raise_for_api_error(response: httpx.Response, method: str, path: str) -> None:
+    if not response.is_error:
+        return
+    try:
+        detail = response.json()
+    except ValueError:
+        detail = response.text[:300]
+    raise RuntimeError(f"{method} {path} failed ({response.status_code}): {detail}")
 
 
 async def _consume_sse(response: httpx.Response) -> None:
@@ -87,7 +92,9 @@ async def _stream_request(
             "messages": [{"role": "user", "content": prompt}],
         },
     ) as response:
-        response.raise_for_status()
+        if response.is_error:
+            await response.aread()
+            _raise_for_api_error(response, "POST", "/v1/chat/completions")
         provider = response.headers.get("x-tomato-provider")
         fallback = response.headers.get("x-tomato-fallback")
         await _consume_sse(response)
@@ -99,6 +106,7 @@ async def _load_stream(
     client: httpx.AsyncClient,
     api_key: str,
     index: int,
+    mock_provider: bool,
 ) -> tuple[float, str | None]:
     started = time.perf_counter()
     try:
@@ -106,6 +114,7 @@ async def _load_stream(
             client,
             api_key,
             f"Return a short acknowledgement for load-test request {index}.",
+            headers=({"X-Tomato-Load-Test-Mock": "true"} if mock_provider else None),
         )
         return (time.perf_counter() - started) * 1000, None
     except (httpx.HTTPError, RuntimeError, json.JSONDecodeError) as error:
@@ -166,8 +175,14 @@ async def _wait_for_stream_traces(
     )
 
 
-async def run_checks(base_url: str) -> None:
-    timeout = httpx.Timeout(120.0, connect=10.0)
+async def run_checks(
+    base_url: str,
+    *,
+    skip_load_test: bool = False,
+    mock_provider: bool = False,
+) -> None:
+    # Allow the gateway's two 60-second provider attempts plus response overhead.
+    timeout = httpx.Timeout(180.0, connect=10.0)
     limits = httpx.Limits(max_connections=CONCURRENT_STREAMS + 5)
     async with httpx.AsyncClient(
         base_url=base_url.rstrip("/"),
@@ -292,7 +307,7 @@ async def run_checks(base_url: str) -> None:
                 "messages": [{"role": "user", "content": "Confirm provider fallback."}],
             },
         )
-        chaos_response.raise_for_status()
+        _raise_for_api_error(chaos_response, "POST", "/v1/chat/completions")
         chaos_provider = chaos_response.headers.get("x-tomato-provider")
         chaos_fallback = chaos_response.headers.get("x-tomato-fallback")
         if chaos_fallback != "true" or chaos_provider == "groq":
@@ -302,10 +317,18 @@ async def run_checks(base_url: str) -> None:
             )
         print(f"Groq chaos fallback: PASS (served by {chaos_provider}).")
 
-        print(f"Starting {CONCURRENT_STREAMS} concurrent streaming requests…")
+        if skip_load_test:
+            print("50-request streaming load test: SKIPPED (--skip-load-test)")
+            return
+
+        provider_mode = "local mock" if mock_provider else "live providers"
+        print(
+            f"Starting {CONCURRENT_STREAMS} concurrent streaming requests "
+            f"({provider_mode})."
+        )
         load_results = await asyncio.gather(
             *(
-                _load_stream(client, api_key, index)
+                _load_stream(client, api_key, index, mock_provider)
                 for index in range(1, CONCURRENT_STREAMS + 1)
             )
         )
@@ -353,17 +376,35 @@ async def run_checks(base_url: str) -> None:
             )
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Verify a live Tomato Gateway and run 50 concurrent SSE requests."
+        description="Run live Tomato Gateway smoke checks and an optional SSE load test."
     )
     parser.add_argument(
         "--base-url",
         default=os.getenv("TOMATO_BASE_URL", "http://localhost:8000"),
         help="Gateway base URL, such as http://EC2_IP or https://gateway.example.com.",
     )
-    arguments = parser.parse_args()
-    asyncio.run(run_checks(arguments.base_url))
+    parser.add_argument(
+        "--skip-load-test",
+        action="store_true",
+        help="Run live provider smoke checks without the 50 concurrent SSE requests.",
+    )
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    arguments = parse_args()
+    mock_provider = os.getenv("LOAD_TEST_MOCK_PROVIDER", "false").strip().lower()
+    if mock_provider not in {"true", "false"}:
+        raise SystemExit("LOAD_TEST_MOCK_PROVIDER must be 'true' or 'false'.")
+    asyncio.run(
+        run_checks(
+            arguments.base_url,
+            skip_load_test=arguments.skip_load_test,
+            mock_provider=mock_provider == "true",
+        )
+    )
 
 
 if __name__ == "__main__":

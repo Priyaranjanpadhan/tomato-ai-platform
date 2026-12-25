@@ -13,6 +13,7 @@ import pytest_asyncio
 from fastapi import HTTPException
 
 from app import main
+from app.gateway.cache import semantic_cache_key
 from app.gateway.guardrails import (
     check_blocked_topics,
     redact_messages,
@@ -351,7 +352,7 @@ async def test_semantic_cache_isolated_between_teams(
     pool.cache_entries.append(
         {
             "team_id": team_a["id"],
-            "model_or_policy": "auto",
+            "model_or_policy": semantic_cache_key("auto", main.settings),
             "response_json": cached_response.model_dump_json(),
             "similarity": 1.0,
         }
