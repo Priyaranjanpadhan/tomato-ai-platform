@@ -1,0 +1,1126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>Tomato AI | Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      body {
+        background:
+          radial-gradient(ellipse at 80% -15%, rgb(31 78 88 / 20%), transparent 42%),
+          #0b1220;
+      }
+
+      .panel {
+        background: rgb(17 27 43 / 88%);
+        border: 1px solid rgb(148 163 184 / 12%);
+        box-shadow: 0 18px 55px rgb(0 0 0 / 12%);
+      }
+
+      .nav-button[aria-selected="true"] {
+        color: #f8fafc;
+        background: rgb(248 113 113 / 12%);
+        box-shadow: inset 2px 0 #fb7185;
+      }
+
+      .field {
+        width: 100%;
+        border: 1px solid rgb(148 163 184 / 18%);
+        border-radius: 0.75rem;
+        background: #0c1524;
+        color: #e2e8f0;
+        padding: 0.7rem 0.85rem;
+        outline: none;
+      }
+
+      .field:focus {
+        border-color: rgb(251 113 133 / 65%);
+        box-shadow: 0 0 0 3px rgb(251 113 133 / 10%);
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      th {
+        color: #94a3b8;
+        font-weight: 500;
+        text-align: left;
+      }
+
+      td,
+      th {
+        padding: 0.85rem 1rem;
+        white-space: nowrap;
+      }
+
+      tbody tr + tr {
+        border-top: 1px solid rgb(148 163 184 / 9%);
+      }
+
+      .soft-scroll::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+
+      .soft-scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: #334155;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen text-slate-100 antialiased">
+    <div class="min-h-screen lg:flex">
+      <aside
+        class="border-b border-slate-700/40 bg-slate-950/55 lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-b-0 lg:border-r"
+      >
+        <div class="flex items-center gap-3 px-5 py-5 lg:px-6">
+          <div
+            class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-400/15 text-xl text-rose-300"
+            aria-hidden="true"
+          >
+            T
+          </div>
+          <div>
+            <div class="font-semibold tracking-tight">tomato<span class="text-rose-300">.</span></div>
+            <div class="text-xs text-slate-500">AI platform console</div>
+          </div>
+        </div>
+
+        <nav
+          class="soft-scroll flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:px-4 lg:py-5"
+          aria-label="Dashboard sections"
+          role="tablist"
+        >
+          <button
+            class="nav-button flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-white lg:w-full"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-tab="overview"
+          >
+            <span aria-hidden="true">◫</span> Overview
+          </button>
+          <button
+            class="nav-button flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-white lg:w-full"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="teams"
+          >
+            <span aria-hidden="true">♧</span> Teams &amp; Keys
+          </button>
+          <button
+            class="nav-button flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-white lg:w-full"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="prompts"
+          >
+            <span aria-hidden="true">⌘</span> Prompts &amp; Evals
+          </button>
+          <button
+            class="nav-button flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition hover:bg-slate-800/60 hover:text-white lg:w-full"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="refund"
+          >
+            <span aria-hidden="true">↩</span> Refund playground
+          </button>
+        </nav>
+
+        <div class="hidden border-t border-slate-800/80 px-6 py-5 lg:block">
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+            Connected to this Tomato Gateway
+          </div>
+          <div class="mt-2 text-[11px] text-slate-600">Admin dashboard · v1</div>
+        </div>
+      </aside>
+
+      <main class="min-w-0 flex-1 px-4 pb-12 sm:px-6 lg:ml-64 lg:px-10">
+        <header
+          class="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-slate-800/70 bg-slate-950/80 px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10"
+        >
+          <div>
+            <div class="text-xs font-medium uppercase tracking-[0.18em] text-rose-300">
+              Tomato AI Platform
+            </div>
+            <h1 id="page-title" class="mt-1 text-xl font-semibold tracking-tight">
+              Overview
+            </h1>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="hidden text-right sm:block">
+              <div class="text-xs text-slate-300">Gateway API</div>
+              <div class="text-[11px] text-slate-500">Same-origin requests</div>
+            </div>
+            <div
+              class="flex h-9 w-9 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300"
+              aria-label="Admin"
+            >
+              AD
+            </div>
+          </div>
+        </header>
+
+        <div
+          id="global-error"
+          class="mt-5 hidden rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-sm text-rose-200"
+          role="alert"
+        ></div>
+
+        <section
+          id="tab-overview"
+          class="tab-panel space-y-6 py-7"
+          role="tabpanel"
+          aria-label="Overview"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p class="text-sm text-slate-400">A live snapshot of gateway activity.</p>
+              <p id="overview-updated" class="mt-1 text-xs text-slate-600">Waiting for metrics…</p>
+            </div>
+            <button
+              id="refresh-overview"
+              class="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-slate-800"
+              type="button"
+            >
+              Refresh data
+            </button>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-center justify-between text-sm text-slate-400">
+                Total requests <span class="text-cyan-300">↗</span>
+              </div>
+              <div id="metric-requests" class="mt-4 text-3xl font-semibold tracking-tight">—</div>
+              <div class="mt-2 text-xs text-slate-600">All recorded gateway traces</div>
+            </article>
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-center justify-between text-sm text-slate-400">
+                p50 / p95 latency <span class="text-violet-300">◷</span>
+              </div>
+              <div class="mt-4 flex items-baseline gap-2">
+                <span id="metric-p50" class="text-3xl font-semibold tracking-tight">—</span>
+                <span class="text-xs text-slate-500">p50 ms</span>
+              </div>
+              <div class="mt-2 text-xs text-slate-500">
+                p95 <span id="metric-p95" class="text-slate-300">—</span> ms
+              </div>
+            </article>
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-center justify-between text-sm text-slate-400">
+                Error rate <span class="text-rose-300">!</span>
+              </div>
+              <div id="metric-errors" class="mt-4 text-3xl font-semibold tracking-tight">—</div>
+              <div class="mt-2 text-xs text-slate-600">Requests with a 4xx or 5xx response</div>
+            </article>
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-center justify-between text-sm text-slate-400">
+                Cache hit rate <span class="text-emerald-300">⌁</span>
+              </div>
+              <div id="metric-cache" class="mt-4 text-3xl font-semibold tracking-tight">—</div>
+              <div class="mt-2 text-xs text-slate-600">Responses served from semantic cache</div>
+            </article>
+          </div>
+
+          <div class="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <h2 class="font-semibold">Spend by team</h2>
+                  <p class="mt-1 text-xs text-slate-500">Trace spend in INR</p>
+                </div>
+                <span class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-slate-400">INR</span>
+              </div>
+              <div class="mt-5 h-56">
+                <canvas id="spend-chart" aria-label="Spend by team chart"></canvas>
+                <div id="chart-fallback" class="hidden h-full items-center justify-center text-sm text-slate-500">
+                  Chart.js could not be loaded.
+                </div>
+              </div>
+              <div class="table-wrap soft-scroll mt-3">
+                <table class="w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th>Team</th>
+                      <th class="text-right">Spend</th>
+                    </tr>
+                  </thead>
+                  <tbody id="spend-table">
+                    <tr><td colspan="2" class="text-slate-500">Loading spend…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel rounded-2xl p-5">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <h2 class="font-semibold">Recent traces</h2>
+                  <p class="mt-1 text-xs text-slate-500">Latest requests recorded by the worker</p>
+                </div>
+                <span id="trace-count" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-slate-400">—</span>
+              </div>
+              <div class="table-wrap soft-scroll -mx-5 mt-4 max-h-[22rem]">
+                <table class="w-full text-sm">
+                  <thead class="sticky top-0 bg-[#111b2b]">
+                    <tr>
+                      <th>Provider</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Cache</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trace-table">
+                    <tr><td colspan="4" class="text-slate-500">Loading traces…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section
+          id="tab-teams"
+          class="tab-panel hidden space-y-6 py-7"
+          role="tabpanel"
+          aria-label="Teams and API keys"
+        >
+          <div>
+            <p class="text-sm text-slate-400">Provision a team and inspect provider health.</p>
+          </div>
+          <div class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+            <article class="panel rounded-2xl p-5 sm:p-6">
+              <div class="mb-5">
+                <h2 class="font-semibold">Create a team</h2>
+                <p class="mt-1 text-xs text-slate-500">The generated API key is shown once in this page.</p>
+              </div>
+              <form id="team-form" class="space-y-4">
+                <label class="block text-sm text-slate-300">
+                  Team name
+                  <input class="field mt-2" name="name" placeholder="e.g. support-team" required />
+                </label>
+                <div class="grid gap-4 sm:grid-cols-3">
+                  <label class="block text-sm text-slate-300">
+                    Monthly budget (INR)
+                    <input class="field mt-2" name="monthly_budget_inr" type="number" min="1" step="0.01" value="1000" />
+                  </label>
+                  <label class="block text-sm text-slate-300">
+                    Token limit
+                    <input class="field mt-2" name="monthly_token_limit" type="number" min="1" value="5000000" />
+                  </label>
+                  <label class="block text-sm text-slate-300">
+                    Requests / min
+                    <input class="field mt-2" name="rpm_limit" type="number" min="1" value="60" />
+                  </label>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                  <label class="block text-sm text-slate-300">
+                    Default routing policy
+                    <select class="field mt-2" name="default_policy">
+                      <option value="auto">Auto</option>
+                      <option value="cheapest">Cheapest</option>
+                      <option value="fastest">Fastest</option>
+                      <option value="best_quality">Best quality</option>
+                    </select>
+                  </label>
+                  <label class="block text-sm text-slate-300">
+                    Cache TTL (seconds)
+                    <input class="field mt-2" name="cache_ttl_seconds" type="number" min="1" value="3600" />
+                  </label>
+                </div>
+                <label class="block text-sm text-slate-300">
+                  Blocked topics <span class="text-xs text-slate-500">(optional, one per line)</span>
+                  <textarea class="field mt-2 min-h-20 resize-y" name="blocked_topics" placeholder="politics&#10;medical diagnosis"></textarea>
+                </label>
+                <button
+                  class="rounded-xl bg-rose-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-rose-300 disabled:cursor-wait disabled:opacity-60"
+                  type="submit"
+                >
+                  Create team &amp; key
+                </button>
+              </form>
+              <div id="team-result" class="mt-5 hidden"></div>
+            </article>
+
+            <article class="panel rounded-2xl p-5 sm:p-6">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <h2 class="font-semibold">Provider status</h2>
+                  <p class="mt-1 text-xs text-slate-500">Circuit breaker state and default model</p>
+                </div>
+                <button id="refresh-providers" class="text-xs text-rose-300 hover:text-rose-200" type="button">
+                  Refresh
+                </button>
+              </div>
+              <div id="provider-list" class="mt-5 space-y-3">
+                <div class="text-sm text-slate-500">Loading providers…</div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section
+          id="tab-prompts"
+          class="tab-panel hidden space-y-6 py-7"
+          role="tabpanel"
+          aria-label="Prompts and evaluations"
+        >
+          <p class="text-sm text-slate-400">Version prompt templates, compare them, and promote a winner.</p>
+          <div class="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
+            <article class="panel rounded-2xl p-5 sm:p-6">
+              <h2 class="font-semibold">Create prompt version</h2>
+              <p class="mt-1 text-xs text-slate-500">Use placeholders like <code class="text-rose-200">{{name}}</code>.</p>
+              <form id="prompt-form" class="mt-5 space-y-4">
+                <label class="block text-sm text-slate-300">
+                  Prompt name
+                  <input class="field mt-2" name="name" placeholder="customer-greeting" required />
+                </label>
+                <label class="block text-sm text-slate-300">
+                  Template
+                  <textarea class="field mt-2 min-h-36 resize-y" name="template" placeholder="Hello {{name}}, how can I help?" required></textarea>
+                </label>
+                <button class="rounded-xl bg-rose-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-rose-300" type="submit">
+                  Save new version
+                </button>
+              </form>
+            </article>
+
+            <article class="panel rounded-2xl p-5 sm:p-6">
+              <div class="flex items-start justify-between gap-4">
+                <div>
+                  <h2 class="font-semibold">Prompt registry</h2>
+                  <p class="mt-1 text-xs text-slate-500">Promote a version immediately without redeploying.</p>
+                </div>
+                <button id="refresh-prompts" class="text-xs text-rose-300 hover:text-rose-200" type="button">
+                  Refresh
+                </button>
+              </div>
+              <div id="prompt-list" class="mt-5 space-y-3">
+                <div class="text-sm text-slate-500">Loading prompt versions…</div>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel rounded-2xl p-5 sm:p-6">
+            <div>
+              <h2 class="font-semibold">Run an A/B evaluation</h2>
+              <p class="mt-1 text-xs text-slate-500">The worker tests both versions with Groq and Gemini.</p>
+            </div>
+            <form id="eval-form" class="mt-5 grid gap-4 lg:grid-cols-2">
+              <label class="block text-sm text-slate-300">
+                Prompt
+                <select id="eval-prompt-name" class="field mt-2" required>
+                  <option value="">Create or select a prompt first</option>
+                </select>
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="block text-sm text-slate-300">
+                  Version A
+                  <select id="eval-version-a" class="field mt-2" required></select>
+                </label>
+                <label class="block text-sm text-slate-300">
+                  Version B
+                  <select id="eval-version-b" class="field mt-2" required></select>
+                </label>
+              </div>
+              <label class="block text-sm text-slate-300 lg:col-span-2">
+                Test cases (JSON)
+                <textarea
+                  id="eval-cases"
+                  class="field soft-scroll mt-2 min-h-28 resize-y font-mono text-xs"
+                  spellcheck="false"
+                  required
+                >[
+  {
+    "variables": { "name": "Asha" },
+    "expected_contains": "Asha"
+  }
+]</textarea>
+              </label>
+              <div class="flex flex-wrap items-center gap-3 lg:col-span-2">
+                <button class="rounded-xl bg-rose-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-rose-300" type="submit">
+                  Run comparison
+                </button>
+                <span id="eval-status" class="text-sm text-slate-400" role="status"></span>
+              </div>
+            </form>
+            <div id="eval-results" class="mt-6 hidden"></div>
+          </article>
+        </section>
+
+        <section
+          id="tab-refund"
+          class="tab-panel hidden space-y-6 py-7"
+          role="tabpanel"
+          aria-label="Refund agent playground"
+        >
+          <div>
+            <p class="text-sm text-slate-400">Try the reference agent against the sample restaurant orders.</p>
+            <p class="mt-1 text-xs text-slate-500">The request is authenticated with a team API key and processed through the Tomato Gateway.</p>
+          </div>
+          <div class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+            <article class="panel rounded-2xl p-5 sm:p-6">
+              <h2 class="font-semibold">Send a customer request</h2>
+              <form id="refund-form" class="mt-5 space-y-4">
+                <label class="block text-sm text-slate-300">
+                  Sample order
+                  <select id="sample-order" class="field mt-2">
+                    <option value="ORD-1002">ORD-1002 · Late and cold</option>
+                    <option value="ORD-1001">ORD-1001 · Missing item and spill</option>
+                    <option value="ORD-1003">ORD-1003 · Restaurant cancelled</option>
+                  </select>
+                </label>
+                <label class="block text-sm text-slate-300">
+                  Team API key
+                  <input id="refund-api-key" class="field mt-2 font-mono text-xs" type="password" autocomplete="off" placeholder="tmt_…" required />
+                </label>
+                <label class="block text-sm text-slate-300">
+                  Customer message
+                  <textarea id="refund-message" class="field mt-2 min-h-32 resize-y" required></textarea>
+                </label>
+                <button class="rounded-xl bg-rose-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-rose-300 disabled:cursor-wait disabled:opacity-60" type="submit">
+                  Ask refund agent
+                </button>
+              </form>
+            </article>
+            <article class="panel min-h-64 rounded-2xl p-5 sm:p-6">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <h2 class="font-semibold">Agent resolution</h2>
+                  <p class="mt-1 text-xs text-slate-500">Live response and database action</p>
+                </div>
+                <span id="refund-badge" class="hidden rounded-full px-2.5 py-1 text-xs font-medium"></span>
+              </div>
+              <div id="refund-result" class="mt-6 text-sm leading-6 text-slate-400">
+                Submit a customer message to see the agent response.
+              </div>
+            </article>
+          </div>
+          <div class="rounded-xl border border-slate-700/50 bg-slate-900/45 px-4 py-3 text-xs leading-5 text-slate-500">
+            Sample requests are not guaranteed to receive a refund; the agent checks the order record before taking action.
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div
+      id="toast"
+      class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200 shadow-2xl"
+      role="status"
+      aria-live="polite"
+    ></div>
+
+    <script>
+      const $ = (selector) => document.querySelector(selector);
+      const state = {
+        activeTab: "overview",
+        prompts: [],
+        lastTeamKey: "",
+        spendChart: null,
+      };
+
+      const tabTitles = {
+        overview: "Overview",
+        teams: "Teams & Keys",
+        prompts: "Prompts & Evals",
+        refund: "Refund Agent Playground",
+      };
+
+      const sampleMessages = {
+        "ORD-1001": "Order ORD-1001 arrived with a missing raita and spilled gravy. Can I get a refund?",
+        "ORD-1002": "Order ORD-1002 arrived 65 minutes late and cold, I want a refund.",
+        "ORD-1003": "Order ORD-1003 was cancelled after I paid. Please refund me.",
+      };
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (character) => {
+          const entities = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          };
+          return entities[character];
+        });
+      }
+
+      function showToast(message, isError = false) {
+        const toast = $("#toast");
+        toast.textContent = message;
+        toast.className = `fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border px-4 py-3 text-sm shadow-2xl ${
+          isError
+            ? "border-rose-400/30 bg-rose-950 text-rose-100"
+            : "border-emerald-400/25 bg-slate-900 text-slate-100"
+        }`;
+        window.clearTimeout(showToast.timer);
+        showToast.timer = window.setTimeout(() => toast.classList.add("hidden"), 3500);
+      }
+
+      function showGlobalError(message) {
+        const box = $("#global-error");
+        box.textContent = message;
+        box.classList.remove("hidden");
+      }
+
+      function clearGlobalError() {
+        $("#global-error").classList.add("hidden");
+      }
+
+      async function api(path, options = {}) {
+        const headers = new Headers(options.headers || {});
+        if (options.body && !headers.has("Content-Type")) {
+          headers.set("Content-Type", "application/json");
+        }
+        const response = await fetch(path, { ...options, headers });
+        const text = await response.text();
+        let payload = null;
+        if (text) {
+          try {
+            payload = JSON.parse(text);
+          } catch {
+            payload = text;
+          }
+        }
+        if (!response.ok) {
+          const detail = payload?.detail ?? payload?.error ?? payload;
+          const message =
+            typeof detail === "string"
+              ? detail
+              : detail?.error || JSON.stringify(detail) || response.statusText;
+          throw new Error(`${response.status}: ${message}`);
+        }
+        return payload;
+      }
+
+      function formatRate(value) {
+        const rate = Number(value);
+        return Number.isFinite(rate) ? `${(rate * 100).toFixed(1)}%` : "—";
+      }
+
+      function formatInr(value) {
+        const amount = Number(value);
+        return Number.isFinite(amount)
+          ? new Intl.NumberFormat("en-IN", {
+              style: "currency",
+              currency: "INR",
+              maximumFractionDigits: 2,
+            }).format(amount)
+          : "—";
+      }
+
+      function formatDate(value) {
+        if (!value) return "—";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+      }
+
+      function setTab(tab) {
+        state.activeTab = tab;
+        document.querySelectorAll(".nav-button").forEach((button) => {
+          const selected = button.dataset.tab === tab;
+          button.setAttribute("aria-selected", String(selected));
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("hidden", panel.id !== `tab-${tab}`);
+        });
+        $("#page-title").textContent = tabTitles[tab];
+        if (tab === "teams") loadProviders();
+        if (tab === "prompts") loadPrompts();
+      }
+
+      async function loadOverview({ quiet = false } = {}) {
+        try {
+          const [metrics, traces] = await Promise.all([
+            api("/api/traces/metrics"),
+            api("/api/traces?limit=12&offset=0"),
+          ]);
+          clearGlobalError();
+          $("#metric-requests").textContent = Number(metrics.total_requests || 0).toLocaleString();
+          $("#metric-p50").textContent = Math.round(Number(metrics.p50_latency_ms || 0)).toLocaleString();
+          $("#metric-p95").textContent = Math.round(Number(metrics.p95_latency_ms || 0)).toLocaleString();
+          $("#metric-errors").textContent = formatRate(metrics.error_rate);
+          $("#metric-cache").textContent = formatRate(metrics.cache_hit_rate);
+          $("#overview-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+          $("#trace-count").textContent = `${(traces.items || []).length} shown`;
+          renderSpend(metrics.spend_by_team || []);
+          renderTraces(traces.items || []);
+        } catch (error) {
+          if (!quiet) showGlobalError(`Could not load overview: ${error.message}`);
+          $("#overview-updated").textContent = "Unable to refresh metrics";
+          $("#spend-table").innerHTML =
+            '<tr><td colspan="2" class="text-rose-300">Metrics unavailable</td></tr>';
+          $("#trace-table").innerHTML =
+            '<tr><td colspan="4" class="text-rose-300">Traces unavailable</td></tr>';
+        }
+      }
+
+      function renderSpend(rows) {
+        $("#spend-table").innerHTML = rows.length
+          ? rows
+              .map(
+                (row) => `
+                  <tr>
+                    <td class="text-slate-300">${escapeHtml(row.team_name)}</td>
+                    <td class="text-right font-mono text-slate-200">${escapeHtml(formatInr(row.spend_inr))}</td>
+                  </tr>`,
+              )
+              .join("")
+          : '<tr><td colspan="2" class="text-slate-500">No team spend recorded yet.</td></tr>';
+
+        if (!window.Chart) {
+          $("#spend-chart").classList.add("hidden");
+          $("#chart-fallback").classList.remove("hidden");
+          return;
+        }
+        $("#spend-chart").classList.remove("hidden");
+        $("#chart-fallback").classList.add("hidden");
+        const canvas = $("#spend-chart");
+        if (state.spendChart) {
+          state.spendChart.data.labels = rows.map((row) => row.team_name);
+          state.spendChart.data.datasets[0].data = rows.map((row) => Number(row.spend_inr) || 0);
+          state.spendChart.update();
+          return;
+        }
+        state.spendChart = new Chart(canvas, {
+          type: "bar",
+          data: {
+            labels: rows.map((row) => row.team_name),
+            datasets: [
+              {
+                label: "Spend (INR)",
+                data: rows.map((row) => Number(row.spend_inr) || 0),
+                backgroundColor: "rgba(251, 113, 133, 0.72)",
+                hoverBackgroundColor: "rgba(251, 113, 133, 0.95)",
+                borderRadius: 7,
+                maxBarThickness: 32,
+              },
+            ],
+          },
+          options: {
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: (context) => formatInr(context.parsed.y) } },
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: "#94a3b8", maxRotation: 0, autoSkip: true },
+                border: { display: false },
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: "rgba(148, 163, 184, 0.1)" },
+                ticks: { color: "#64748b", callback: (value) => `₹${value}` },
+                border: { display: false },
+              },
+            },
+          },
+        });
+      }
+
+      function renderTraces(items) {
+        $("#trace-table").innerHTML = items.length
+          ? items
+              .map((trace) => {
+                const statusClass =
+                  Number(trace.status_code) >= 400
+                    ? "bg-rose-400/10 text-rose-300"
+                    : "bg-emerald-400/10 text-emerald-300";
+                return `
+                  <tr>
+                    <td>
+                      <div class="font-medium text-slate-200">${escapeHtml(trace.provider)}</div>
+                      <div class="mt-1 max-w-32 truncate text-[11px] text-slate-500" title="${escapeHtml(trace.model)}">${escapeHtml(trace.model)}</div>
+                    </td>
+                    <td><span class="rounded-md px-2 py-1 text-xs ${statusClass}">${escapeHtml(trace.status_code)}</span></td>
+                    <td class="font-mono text-slate-300">${escapeHtml(trace.latency_ms)} ms</td>
+                    <td class="text-xs ${trace.cache_hit ? "text-emerald-300" : "text-slate-500"}">${trace.cache_hit ? "HIT" : "—"}</td>
+                  </tr>`;
+              })
+              .join("")
+          : '<tr><td colspan="4" class="text-slate-500">No traces recorded yet.</td></tr>';
+      }
+
+      async function loadProviders() {
+        const list = $("#provider-list");
+        list.innerHTML = '<div class="text-sm text-slate-500">Loading provider status…</div>';
+        try {
+          const data = await api("/api/eval/providers");
+          list.innerHTML = (data.providers || [])
+            .map((provider) => {
+              const isOpen = provider.circuit_breaker === "open";
+              return `
+                <div class="rounded-xl border border-slate-700/55 bg-slate-900/55 p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div class="font-medium capitalize">${escapeHtml(provider.name)}</div>
+                      <div class="mt-1 text-xs text-slate-500">${escapeHtml(provider.default_model)}</div>
+                    </div>
+                    <span class="rounded-full px-2.5 py-1 text-xs ${
+                      isOpen ? "bg-rose-400/10 text-rose-300" : "bg-emerald-400/10 text-emerald-300"
+                    }">${isOpen ? "Circuit open" : "Circuit closed"}</span>
+                  </div>
+                  <div class="mt-3 grid grid-cols-2 gap-3 text-xs">
+                    <div class="text-slate-500">Input <span class="float-right text-slate-300">${escapeHtml(formatInr(provider.pricing?.input_inr_per_1m_tokens))} / 1M</span></div>
+                    <div class="text-slate-500">Output <span class="float-right text-slate-300">${escapeHtml(formatInr(provider.pricing?.output_inr_per_1m_tokens))} / 1M</span></div>
+                  </div>
+                </div>`;
+            })
+            .join("") || '<div class="text-sm text-slate-500">No providers returned.</div>';
+        } catch (error) {
+          list.innerHTML = `<div class="rounded-xl border border-rose-400/20 bg-rose-400/5 p-4 text-sm text-rose-200">${escapeHtml(error.message)}</div>`;
+        }
+      }
+
+      async function createTeam(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        const formData = new FormData(form);
+        const blockedTopics = String(formData.get("blocked_topics") || "")
+          .split(/\r?\n/)
+          .map((topic) => topic.trim())
+          .filter(Boolean);
+        const payload = {
+          name: String(formData.get("name") || "").trim(),
+          monthly_budget_inr: Number(formData.get("monthly_budget_inr")),
+          monthly_token_limit: Number(formData.get("monthly_token_limit")),
+          rpm_limit: Number(formData.get("rpm_limit")),
+          default_policy: String(formData.get("default_policy")),
+          cache_ttl_seconds: Number(formData.get("cache_ttl_seconds")),
+          blocked_topics: blockedTopics,
+        };
+        try {
+          const team = await api("/api/eval/team", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          state.lastTeamKey = team.api_key;
+          $("#refund-api-key").value = team.api_key;
+          $("#team-result").innerHTML = `
+            <div class="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="text-sm font-medium text-emerald-200">Team created</div>
+                  <div class="mt-1 text-xs text-slate-400">${escapeHtml(team.name)} · ${escapeHtml(team.team_id)}</div>
+                </div>
+                <button id="copy-team-key" type="button" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800">Copy key</button>
+              </div>
+              <code class="mt-3 block break-all rounded-lg bg-slate-950/70 p-3 text-xs text-slate-300">${escapeHtml(team.api_key)}</code>
+              <p class="mt-2 text-[11px] text-amber-200/80">Keep this key private. It is only retained in this page's memory.</p>
+            </div>`;
+          $("#copy-team-key").addEventListener("click", async () => {
+            await navigator.clipboard.writeText(state.lastTeamKey);
+            showToast("API key copied.");
+          });
+          form.reset();
+          form.elements.monthly_budget_inr.value = "1000";
+          form.elements.monthly_token_limit.value = "5000000";
+          form.elements.rpm_limit.value = "60";
+          form.elements.cache_ttl_seconds.value = "3600";
+          showToast("Team and API key created.");
+          loadProviders();
+        } catch (error) {
+          $("#team-result").innerHTML = `<div class="rounded-xl border border-rose-400/20 bg-rose-400/5 p-4 text-sm text-rose-200">${escapeHtml(error.message)}</div>`;
+          $("#team-result").classList.remove("hidden");
+          showToast("Could not create team.", true);
+        } finally {
+          button.disabled = false;
+          $("#team-result").classList.remove("hidden");
+        }
+      }
+
+      async function loadPrompts() {
+        try {
+          const data = await api("/api/prompts");
+          state.prompts = data.prompts || [];
+          renderPromptList();
+          renderPromptSelectors();
+        } catch (error) {
+          $("#prompt-list").innerHTML = `<div class="rounded-xl border border-rose-400/20 bg-rose-400/5 p-4 text-sm text-rose-200">${escapeHtml(error.message)}</div>`;
+        }
+      }
+
+      function renderPromptList() {
+        const list = $("#prompt-list");
+        if (!state.prompts.length) {
+          list.innerHTML = '<div class="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-500">No prompt versions yet. Create a prompt to get started.</div>';
+          return;
+        }
+        list.innerHTML = state.prompts
+          .map(
+            (prompt) => `
+              <div class="rounded-xl border border-slate-700/55 bg-slate-900/55 p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-medium text-slate-200">${escapeHtml(prompt.name)}</span>
+                      <span class="text-xs text-slate-500">v${escapeHtml(prompt.version)}</span>
+                      ${
+                        prompt.is_active
+                          ? '<span class="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300">Active</span>'
+                          : ""
+                      }
+                    </div>
+                    <p class="mt-2 max-w-2xl truncate font-mono text-xs text-slate-500" title="${escapeHtml(prompt.template)}">${escapeHtml(prompt.template)}</p>
+                    <p class="mt-2 text-[11px] text-slate-600">${escapeHtml(formatDate(prompt.created_at))}</p>
+                  </div>
+                  ${
+                    prompt.is_active
+                      ? ""
+                      : `<button class="promote-prompt rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 transition hover:border-rose-300/40 hover:text-rose-200" type="button" data-name="${escapeHtml(prompt.name)}" data-version="${escapeHtml(prompt.version)}">Promote</button>`
+                  }
+                </div>
+              </div>`,
+          )
+          .join("");
+        list.querySelectorAll(".promote-prompt").forEach((button) => {
+          button.addEventListener("click", () => promotePrompt(button.dataset.name, button.dataset.version));
+        });
+      }
+
+      function renderPromptSelectors() {
+        const nameSelect = $("#eval-prompt-name");
+        const names = [...new Set(state.prompts.map((prompt) => prompt.name))];
+        const previousName = nameSelect.value;
+        nameSelect.innerHTML = names.length
+          ? names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")
+          : '<option value="">Create or select a prompt first</option>';
+        if (names.includes(previousName)) nameSelect.value = previousName;
+        updateVersionSelectors();
+      }
+
+      function updateVersionSelectors() {
+        const promptName = $("#eval-prompt-name").value;
+        const versions = state.prompts.filter((prompt) => prompt.name === promptName);
+        const options = versions
+          .map(
+            (prompt) =>
+              `<option value="${escapeHtml(prompt.version)}">v${escapeHtml(prompt.version)}${prompt.is_active ? " · active" : ""}</option>`,
+          )
+          .join("");
+        $("#eval-version-a").innerHTML = options || '<option value="">—</option>';
+        $("#eval-version-b").innerHTML = options || '<option value="">—</option>';
+        if (versions.length > 1) {
+          $("#eval-version-a").value = String(versions[0].version);
+          $("#eval-version-b").value = String(versions[1].version);
+        }
+      }
+
+      async function createPrompt(event) {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        try {
+          const prompt = await api("/api/prompts", {
+            method: "POST",
+            body: JSON.stringify({
+              name: String(formData.get("name") || "").trim(),
+              template: String(formData.get("template") || ""),
+            }),
+          });
+          showToast(`Created ${prompt.name} v${prompt.version}.`);
+          event.currentTarget.reset();
+          await loadPrompts();
+        } catch (error) {
+          showToast(error.message, true);
+        }
+      }
+
+      async function promotePrompt(name, version) {
+        try {
+          await api(`/api/prompts/${encodeURIComponent(name)}/promote/${encodeURIComponent(version)}`, {
+            method: "POST",
+          });
+          showToast(`${name} v${version} promoted.`);
+          await loadPrompts();
+        } catch (error) {
+          showToast(error.message, true);
+        }
+      }
+
+      function renderEvalResults(run) {
+        const target = $("#eval-results");
+        let results = run.results_json;
+        if (typeof results === "string") {
+          try {
+            results = JSON.parse(results);
+          } catch {
+            results = { error: "The evaluation returned unreadable results." };
+          }
+        }
+        const summary = results?.summary;
+        const summaryRows = summary
+          ? Object.entries(summary)
+              .map(([provider, versions]) => {
+                const a = versions.version_a || {};
+                const b = versions.version_b || {};
+                return `
+                  <tr>
+                    <td class="capitalize text-slate-300">${escapeHtml(provider)}</td>
+                    <td>${formatRate(a.accuracy)}</td>
+                    <td>${formatRate(b.accuracy)}</td>
+                    <td>${Math.round(Number(a.mean_latency_ms) || 0)} / ${Math.round(Number(b.mean_latency_ms) || 0)} ms</td>
+                    <td>${escapeHtml(formatInr(a.total_cost_inr))} / ${escapeHtml(formatInr(b.total_cost_inr))}</td>
+                  </tr>`;
+              })
+              .join("")
+          : "";
+        const cases = Array.isArray(results?.cases) ? results.cases : [];
+        const caseRows = cases
+          .map((testCase, index) => {
+            const providerDetails = Object.entries(testCase.providers || {})
+              .map(([provider, versions]) => {
+                const a = versions.version_a || {};
+                const b = versions.version_b || {};
+                return `<div class="mt-2"><span class="capitalize text-slate-300">${escapeHtml(provider)}</span>: A ${a.matched ? "matched" : "missed"} (${escapeHtml(a.latency_ms)} ms), B ${b.matched ? "matched" : "missed"} (${escapeHtml(b.latency_ms)} ms)</div>`;
+              })
+              .join("");
+            return `
+              <div class="rounded-lg border border-slate-700/50 bg-slate-950/35 p-3 text-xs text-slate-500">
+                <div class="text-slate-300">Case ${index + 1} · expected “${escapeHtml(testCase.expected_contains)}”</div>
+                ${providerDetails}
+              </div>`;
+          })
+          .join("");
+        target.innerHTML = `
+          <div class="rounded-xl border border-slate-700/60 bg-slate-950/35 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-medium">Run ${escapeHtml(run.run_id)}</div>
+              <span class="rounded-full bg-slate-800 px-2.5 py-1 text-xs capitalize text-slate-300">${escapeHtml(run.status)}</span>
+            </div>
+            ${
+              results?.error
+                ? `<p class="mt-3 text-sm text-rose-300">${escapeHtml(results.error)}</p>`
+                : `
+                  <div class="table-wrap soft-scroll mt-4">
+                    <table class="w-full text-xs">
+                      <thead><tr><th>Provider</th><th>Accuracy A (v${escapeHtml(run.version_a)})</th><th>Accuracy B (v${escapeHtml(run.version_b)})</th><th>Mean latency A / B</th><th>Total cost A / B</th></tr></thead>
+                      <tbody>${summaryRows || '<tr><td colspan="5" class="text-slate-500">Summary is not available yet.</td></tr>'}</tbody>
+                    </table>
+                  </div>
+                  <div class="mt-4 space-y-2">${caseRows}</div>`
+            }
+          </div>`;
+        target.classList.remove("hidden");
+      }
+
+      async function runEvaluation(event) {
+        event.preventDefault();
+        const status = $("#eval-status");
+        const results = $("#eval-results");
+        status.textContent = "Queueing evaluation…";
+        results.classList.add("hidden");
+        let run;
+        try {
+          const testCases = JSON.parse($("#eval-cases").value);
+          if (!Array.isArray(testCases) || testCases.length === 0) {
+            throw new Error("Test cases must be a non-empty JSON array.");
+          }
+          run = await api(`/api/prompts/${encodeURIComponent($("#eval-prompt-name").value)}/eval`, {
+            method: "POST",
+            body: JSON.stringify({
+              version_a: Number($("#eval-version-a").value),
+              version_b: Number($("#eval-version-b").value),
+              test_cases: testCases,
+            }),
+          });
+          status.textContent = `Run ${run.run_id} is ${run.status}. Waiting for the worker…`;
+          for (let attempt = 0; attempt < 40; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1500));
+            const updated = await api(`/api/prompts/eval/${encodeURIComponent(run.run_id)}`);
+            renderEvalResults(updated);
+            if (updated.status === "completed" || updated.status === "failed") {
+              status.textContent = `Evaluation ${updated.status}.`;
+              return;
+            }
+            status.textContent = `Evaluation ${updated.status}…`;
+          }
+          status.textContent = "Still running. The result will be available by run ID.";
+        } catch (error) {
+          status.textContent = "";
+          showToast(error.message, true);
+        }
+      }
+
+      async function runRefundAgent(event) {
+        event.preventDefault();
+        const apiKey = $("#refund-api-key").value.trim();
+        const message = $("#refund-message").value.trim();
+        const button = event.currentTarget.querySelector('button[type="submit"]');
+        const result = $("#refund-result");
+        const badge = $("#refund-badge");
+        button.disabled = true;
+        badge.classList.add("hidden");
+        result.textContent = "The agent is checking the order and contacting the gateway…";
+        try {
+          const data = await api("/api/agent/refund", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({ customer_message: message }),
+          });
+          result.innerHTML = `
+            <p class="text-base leading-7 text-slate-200">${escapeHtml(data.resolution)}</p>
+            <dl class="mt-6 grid gap-3 sm:grid-cols-2">
+              <div class="rounded-xl bg-slate-900/75 p-4">
+                <dt class="text-xs text-slate-500">Order ID</dt>
+                <dd class="mt-1 font-mono text-slate-200">${escapeHtml(data.order_id || "Not identified")}</dd>
+              </div>
+              <div class="rounded-xl bg-slate-900/75 p-4">
+                <dt class="text-xs text-slate-500">Refund action</dt>
+                <dd class="mt-1 font-medium ${data.refund_issued ? "text-emerald-300" : "text-slate-300"}">${data.refund_issued ? "Issued" : "Not issued"}</dd>
+              </div>
+            </dl>`;
+          badge.textContent = data.refund_issued ? "Refund issued" : "No refund";
+          badge.className = `rounded-full px-2.5 py-1 text-xs font-medium ${
+            data.refund_issued
+              ? "bg-emerald-400/10 text-emerald-300"
+              : "bg-slate-800 text-slate-300"
+          }`;
+        } catch (error) {
+          result.innerHTML = `<div class="rounded-xl border border-rose-400/20 bg-rose-400/5 p-4 text-rose-200">${escapeHtml(error.message)}</div>`;
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      document.querySelectorAll(".nav-button").forEach((button) => {
+        button.addEventListener("click", () => setTab(button.dataset.tab));
+      });
+      $("#refresh-overview").addEventListener("click", () => loadOverview());
+      $("#refresh-providers").addEventListener("click", loadProviders);
+      $("#team-form").addEventListener("submit", createTeam);
+      $("#prompt-form").addEventListener("submit", createPrompt);
+      $("#refresh-prompts").addEventListener("click", loadPrompts);
+      $("#eval-prompt-name").addEventListener("change", updateVersionSelectors);
+      $("#eval-form").addEventListener("submit", runEvaluation);
+      $("#refund-form").addEventListener("submit", runRefundAgent);
+      $("#sample-order").addEventListener("change", (event) => {
+        $("#refund-message").value = sampleMessages[event.currentTarget.value];
+      });
+      $("#refund-message").value = sampleMessages[$("#sample-order").value];
+      $("#overview-updated").textContent = "Connecting to the API…";
+      loadOverview();
+      window.setInterval(() => {
+        if (state.activeTab === "overview") loadOverview({ quiet: true });
+      }, 30_000);
+    </script>
+  </body>
+</html>

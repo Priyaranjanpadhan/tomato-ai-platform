@@ -3,7 +3,6 @@ from typing import Final
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 USD_TO_INR: Final[float] = 86.0
 GEMINI_PRICING_INR_PER_1M_TOKENS: Final[dict[str, dict[str, float]]] = {
     "gemini-3.8-flash": {
@@ -30,6 +29,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     GEMINI_API_KEY: SecretStr | None = None
     GROQ_API_KEY: SecretStr | None = None
+    GATEWAY_BASE_URL: str = "http://localhost:8000"
     ENABLE_EVAL_HOOKS: bool = False
 
 
