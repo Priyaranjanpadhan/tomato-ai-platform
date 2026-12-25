@@ -1,5 +1,8 @@
+import hashlib
 import json
 from collections.abc import AsyncIterator
+from decimal import Decimal
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -9,13 +12,12 @@ from app import main
 from app.gateway.router import GatewayRouter
 from app.schemas import (
     ChatCompletionChoice,
-    ChatCompletionRequest,
     ChatCompletionResponse,
     ChatCompletionResponseMessage,
     ChatCompletionToolCall,
     ChatCompletionUsage,
 )
-from tests.fakes import FakeProvider, FakeRedis
+from tests.fakes import FakeGatewayPool, FakeProvider, FakeRedis
 
 GatewayClientFixture = tuple[
     httpx.AsyncClient,
@@ -95,6 +97,40 @@ async def gateway_client(
         for name in ("groq", "gemini")
     }
     fake_redis = FakeRedis()
+    api_key = "tmt_gateway_test_key"
+    key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+    team_id = uuid4()
+    fake_pool = FakeGatewayPool(
+        {
+            key_hash: {
+                "id": team_id,
+                "api_key_hash": key_hash,
+                "rpm_limit": 60,
+                "spent_inr": Decimal(0),
+                "monthly_budget_inr": Decimal(1000),
+                "used_tokens": 0,
+                "monthly_token_limit": 100_000,
+                "blocked_topics": [],
+                "default_policy": "auto",
+                "cache_similarity_threshold": 0.92,
+                "cache_ttl_seconds": 3600,
+            }
+        }
+    )
+
+    async def fake_embedding(_text: str, _settings: object) -> list[float]:
+        return [0.0] * 768
+
+    async def fake_trace(
+        _stream_name: str,
+        _payload: dict[str, str | bytes | int | float],
+    ) -> str:
+        return "1-0"
+
+    monkeypatch.setattr(main, "get_db_pool", lambda: fake_pool)
+    monkeypatch.setattr(main, "get_redis", lambda: fake_redis)
+    monkeypatch.setattr(main, "get_embedding", fake_embedding)
+    monkeypatch.setattr(main, "push_trace_event", fake_trace)
     monkeypatch.setattr(
         main.app.state,
         "gateway_router",
@@ -105,7 +141,9 @@ async def gateway_client(
     transport = httpx.ASGITransport(app=main.app)
     try:
         async with httpx.AsyncClient(
-            transport=transport, base_url="http://test"
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {api_key}"},
         ) as client:
             yield client, providers, fake_redis
     finally:

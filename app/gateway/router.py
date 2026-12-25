@@ -40,8 +40,10 @@ def get_provider_candidates(policy: RoutingPolicy) -> list[str]:
     providers = list(PROVIDER_CATALOG.items())
     if policy == "cheapest":
         providers.sort(
-            key=lambda item: item[1]["input_cost_inr_per_1m_tokens"]
-            + item[1]["output_cost_inr_per_1m_tokens"]
+            key=lambda item: (
+                item[1]["input_cost_inr_per_1m_tokens"]
+                + item[1]["output_cost_inr_per_1m_tokens"]
+            )
         )
     elif policy == "fastest":
         latency_rank = {"very_fast": 0, "fast": 1}
@@ -176,6 +178,19 @@ class GatewayRouter:
             )
         return request
 
+    async def route_chat_completion(
+        self,
+        request: ChatCompletionRequest,
+        policy: RoutingPolicy = "auto",
+        chaos_header: str | None = None,
+    ) -> (
+        tuple[ChatCompletionResponse, str, bool]
+        | tuple[AsyncIterator[dict[str, Any]], str, bool]
+    ):
+        if request.stream:
+            return await self.stream(request, policy, chaos_header)
+        return await self.complete(request, policy, chaos_header)
+
     async def complete(
         self,
         request: ChatCompletionRequest,
@@ -201,9 +216,7 @@ class GatewayRouter:
                     if not error.retryable:
                         raise
                     last_error = error
-                    if await self._retry_after_failure(
-                        provider_name, error, attempt
-                    ):
+                    if await self._retry_after_failure(provider_name, error, attempt):
                         continue
                     break
                 else:
@@ -248,9 +261,7 @@ class GatewayRouter:
                     if not error.retryable:
                         raise
                     last_error = error
-                    if await self._retry_after_failure(
-                        provider_name, error, attempt
-                    ):
+                    if await self._retry_after_failure(provider_name, error, attempt):
                         continue
                     break
 
